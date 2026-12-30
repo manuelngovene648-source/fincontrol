@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Auditoria matemática de comissões e transações financeiras.">
+  <title>Financial Control System</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1110;--panel:#121c19;--line:#263832;--text:#edf5f0;--muted:#9db0a6;--green:#35d18a;--orange:#ffb454;--red:#ff7777}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:1100px;margin:0 auto;padding:28px 16px 60px}.brand{color:var(--green);font-weight:800;letter-spacing:.12em;font-size:12px}.hero{margin:10px 0 24px}.hero h1{font-size:clamp(26px,5vw,40px);line-height:1.1;margin:8px 0}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}label{font-weight:650;font-size:13px;color:#d6e5dc}input,select{width:100%;min-height:44px;border:1px solid #385047;border-radius:8px;background:#0b1411;color:var(--text);padding:10px;font:inherit}input[type=file]{padding:8px}button{border:0;border-radius:9px;background:var(--green);color:#062016;font-weight:800;padding:13px 18px;font:inherit;cursor:pointer}button:focus,input:focus,select:focus{outline:2px solid var(--green);outline-offset:2px}.hint{font-size:12px;color:var(--muted)}.error{border-color:#713d3d;color:#ffd0d0;background:#281616}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{background:#0b1411;border:1px solid var(--line);border-radius:10px;padding:13px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:22px;margin-top:5px;overflow-wrap:anywhere}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}.flag{color:var(--orange)}.ok{color:var(--green)}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.download{display:inline-block;color:var(--green);font-weight:750;text-decoration:underline;cursor:pointer}.footer{font-size:12px;color:var(--muted);margin-top:24px}
+    @media(max-width:650px){.grid,.metrics{grid-template-columns:1fr}.panel{padding:15px}main{padding:20px 12px 40px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">FINANCIAL CONTROL SYSTEM</div>
+  <header class="hero">
+    <h1>Auditoria financeira matemática</h1>
+    <p class="muted">Compara as comissões cobradas com as condições contratuais e identifica IDs de transação repetidos.</p>
+  </header>
+
+  {% if error %}<section class="panel error" role="alert"><strong>Não foi possível concluir a auditoria</strong><p>{{ error }}</p></section>{% endif %}
+
+  <section class="panel">
+    <h2>Nova auditoria</h2>
+    <p class="muted">Nesta versão, o ficheiro CSV é processado em memória e não é guardado numa base de dados nem no disco pelo aplicativo.</p>
+    <form method="post" action="{{ url_for('run_audit') }}" enctype="multipart/form-data">
+      <div class="grid">
+        <div class="field full"><label for="file">Extrato CSV</label><input id="file" name="file" type="file" accept=".csv,text/csv" required><span class="hint">Máximo 15 MiB e 20.000 linhas. Exporta o ficheiro em UTF-8 sempre que possível.</span></div>
+        <div class="field"><label for="fee_rate_percent">Taxa contratual (%)</label><input id="fee_rate_percent" name="fee_rate_percent" type="number" min="0" max="100" step="0.0001" placeholder="Ex.: 2.1" required></div>
+        <div class="field"><label for="fixed_fee">Comissão fixa por transação</label><input id="fixed_fee" name="fixed_fee" type="number" min="0" step="0.0001" placeholder="Ex.: 0.30" required></div>
+        <div class="field"><label for="currency">Moeda</label><input id="currency" name="currency" type="text" minlength="3" maxlength="3" value="USD" required></div>
+        <div class="field"><label for="tolerance">Tolerância monetária</label><input id="tolerance" name="tolerance" type="number" min="0" step="0.01" value="0.01" required><span class="hint">Diferenças até este valor não são sinalizadas.</span></div>
+        <div class="field full"><label for="amount_column">Coluna do valor da transação</label><select id="amount_column" name="amount_column" required><option value="">Primeiro seleciona o CSV</option>{% for h in headers or [] %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="fee_column">Coluna da comissão cobrada</label><select id="fee_column" name="fee_column" required><option value="">Seleciona uma coluna</option>{% for h in headers or [] %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="transaction_id_column">Coluna do ID da transação</label><select id="transaction_id_column" name="transaction_id_column"><option value="">Não verificar IDs duplicados</option>{% for h in headers or [] %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select></div>
+        <div class="field full"><button type="submit">Executar auditoria</button></div>
+      </div>
+    </form>
+  </section>
+
+  {% if audit %}
+  <section class="panel" aria-live="polite">
+    <h2>Resultado da auditoria</h2>
+    <p class="muted">Foram analisadas {{ audit.rows_checked }} linhas. Uma divergência é um sinal para verificação, não prova automática de dívida ou fraude.</p>
+    <div class="metrics">
+      <div class="metric"><small>Possível excesso de comissões</small><strong>{{ audit.currency }} {{ audit.potential_overcharge }}</strong></div>
+      <div class="metric"><small>Comissões acima do contrato</small><strong>{{ audit.fee_issue_count }}</strong></div>
+      <div class="metric"><small>IDs duplicados</small><strong>{{ audit.duplicate_count }}</strong></div>
+      <div class="metric"><small>Volume de transações</small><strong>{{ audit.currency }} {{ audit.total_amount }}</strong></div>
+      <div class="metric"><small>Comissões cobradas</small><strong>{{ audit.currency }} {{ audit.total_actual_fees }}</strong></div>
+      <div class="metric"><small>Comissões calculadas</small><strong>{{ audit.currency }} {{ audit.total_expected_fees }}</strong></div>
+    </div>
+    <div class="actions" style="margin-top:18px"><a id="download-report" class="download" download="relatorio-auditoria.csv">Descarregar relatório CSV</a></div>
+  </section>
+  <section class="panel">
+    <h2>Detalhe por transação</h2>
+    <p class="hint">A tabela mostra até 500 linhas. O relatório CSV inclui todas as linhas analisadas.</p>
+    <div class="table-wrap"><table><thead><tr><th>Linha</th><th>ID</th><th>Valor</th><th>Comissão cobrada</th><th>Comissão contratual</th><th>Diferença</th><th>Resultado</th></tr></thead><tbody>
+      {% for r in audit.results[:500] %}<tr><td>{{ r.line }}</td><td>{{ r.transaction_id or '—' }}</td><td>{{ r.amount }}</td><td>{{ r.actual_fee }}</td><td>{{ r.expected_fee }}</td><td>{{ r.difference }}</td><td class="{{ 'flag' if r.status != 'SEM_DIVERGENCIA_DETETADA' else 'ok' }}">{{ r.status }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <script id="report-data" type="application/json">{{ report_json|safe }}</script>
+  <script>
+    (() => {
+      const node = document.getElementById('report-data');
+      const link = document.getElementById('download-report');
+      if (!node || !link) return;
+      const report = JSON.parse(node.textContent);
+      const blob = new Blob([report.csv], {type: 'text/csv;charset=utf-8'});
+      const objectUrl = URL.createObjectURL(blob);
+      link.href = objectUrl;
+      window.addEventListener('pagehide', () => URL.revokeObjectURL(objectUrl), {once: true});
+    })();
+  </script>
+  {% endif %}
+
+  <p class="footer">Ferramenta de apoio à auditoria. Confirma sempre a fórmula, as exceções, os impostos, os estornos e as condições do contrato antes de apresentar uma reclamação. O processamento em memória não substitui HTTPS, autenticação, controlos de acesso, testes de segurança ou uma auditoria independente.</p>
+</main>
+</body>
+</html>
